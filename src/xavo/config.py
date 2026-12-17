@@ -202,6 +202,13 @@ class ValidatorSettings(BaseSettings):
     max_concurrent_miner_queries: int = Field(default=16, ge=1, le=128)
     max_payload_chars: int = Field(default=1200, ge=128, le=8192)
     min_miner_uid_count: int = Field(default=1, ge=1)
+    local_axon_host_override: str = Field(
+        default="",
+        description=(
+            "Optional host override (e.g. '127.0.0.1') for connecting to colocated miners "
+            "behind NAT while preserving on-chain metagraph UID, hotkey, and port."
+        ),
+    )
 
 
 class ApiSettings(BaseSettings):

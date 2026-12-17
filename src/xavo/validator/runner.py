@@ -13,6 +13,7 @@ import logging
 import time
 from dataclasses import dataclass, field
 from typing import Any
+from urllib.parse import urlparse
 
 import httpx
 
@@ -93,6 +94,12 @@ class ValidatorRunner:
         axon_url = miner.axon_url
         if axon_url is None:
             return miner, None, 0.0, "missing_axon_url"
+        host_override = self._settings.validator.local_axon_host_override.strip()
+        if host_override:
+            parsed_url = urlparse(axon_url)
+            port = parsed_url.port or 8091
+            scheme = parsed_url.scheme or "http"
+            axon_url = f"{scheme}://{host_override}:{port}"
 
         path = "/v1/challenge"
         headers = self._auth.sign_request(
