@@ -51,6 +51,17 @@ class ChainClient(ABC):
         """Publish a miner's HTTP endpoint on chain."""
 
 
+def _balance_to_float(val: Any) -> float:
+    """Extract numeric float from a Bittensor v11 Balance (TAO or subnet Alpha) or scalar."""
+    if hasattr(val, "amount"):
+        return float(val.amount)
+    if hasattr(val, "rao"):
+        return float(val.rao) / 1e9
+    if hasattr(val, "tao"):
+        return float(val.tao)
+    return float(val)
+
+
 class BittensorChainClient(ChainClient):
     """Production Bittensor v11 chain client using Subtensor, Wallet, and Intents.
 
@@ -110,7 +121,7 @@ class BittensorChainClient(ChainClient):
                 )
             neurons: list[NeuronInfo] = []
             for n in mg:
-                stake_val = float(getattr(n.total_stake, "tao", n.total_stake))
+                stake_val = _balance_to_float(n.total_stake)
                 neurons.append(
                     NeuronInfo(
                         uid=int(n.uid),

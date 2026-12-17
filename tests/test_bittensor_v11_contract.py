@@ -13,7 +13,20 @@ from xavo.config import ChainSettings
 
 @dataclass
 class _FakeBalance:
-    tao: float
+    """Matches Bittensor v11 Balance where subnet alpha raises on .tao and exposes .amount/.alpha."""
+
+    amount: float
+    netuid: int = 1
+
+    @property
+    def alpha(self) -> float:
+        return self.amount
+
+    @property
+    def tao(self) -> float:
+        if self.netuid != 0:
+            raise ValueError(f"This balance is subnet-{self.netuid} alpha, not TAO.")
+        return self.amount
 
 
 @dataclass
