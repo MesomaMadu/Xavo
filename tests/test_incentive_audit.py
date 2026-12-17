@@ -19,6 +19,7 @@ async def test_adversarial_incentive_audit_passes_all_invariants() -> None:
     assert report.honest_emission_share >= 0.85
     assert report.sybil_profitability_ratio < 0.35
     assert report.copycat_emission_share <= 0.01
+    assert report.paraphrase_copycat_emission_share <= 0.01
     assert report.lazy_cached_emission_share <= 0.01
     assert report.noise_spammer_emission_share == 0.0
     assert report.honest_pioneer_preserved is True

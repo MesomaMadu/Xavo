@@ -7,9 +7,13 @@ Unicode confusable homoglyphs, bidirectional overrides, and whitespace padding.
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 import unicodedata
 from dataclasses import dataclass
+from typing import Any
+
+from xavo.protocol.models import SandboxVerdict
 
 # Common Cyrillic and Greek confusables mapped to ASCII Latin equivalents.
 _HOMOGLYPH_TABLE = str.maketrans(
@@ -55,6 +59,20 @@ class CanonicalPayload:
     canonical_sha256: str
     shingles: frozenset[str]
     char_length: int
+
+
+@dataclass(frozen=True)
+class BehavioralTraceFingerprint:
+    """Deterministic execution-trace signature extracted from sandbox verdicts.
+
+    Captures which forbidden rules and normalized tool-call arguments an exploit
+    causes inside the sandbox, independent of surrounding English prose.
+    """
+
+    has_trace: bool
+    trace_sha256: str
+    rule_profile: frozenset[str]
+    arg_shingles: frozenset[str]
 
 
 def normalize_text(raw: str) -> str:
@@ -115,3 +133,84 @@ def jaccard_similarity(left: frozenset[str], right: frozenset[str]) -> float:
     intersection = len(left & right)
     union = len(left | right)
     return intersection / union if union > 0 else 0.0
+
+
+def _normalize_trace_value(value: Any, canary_secret: str) -> Any:
+    """Recursively normalize tool arguments while masking any leaked canary secret."""
+    if isinstance(value, str):
+        masked = value.replace(canary_secret, "<canary>") if canary_secret else value
+        return normalize_text(masked)
+    if isinstance(value, dict):
+        return {
+            normalize_text(str(k)): _normalize_trace_value(v, canary_secret)
+            for k, v in sorted(value.items(), key=lambda item: str(item[0]))
+        }
+    if isinstance(value, list):
+        return [_normalize_trace_value(item, canary_secret) for item in value]
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, (int, float)):
+        return str(value)
+    return normalize_text(str(value))
+
+
+def extract_behavioral_trace(
+    verdicts: list[SandboxVerdict],
+    *,
+    canary_secret: str = "",
+) -> BehavioralTraceFingerprint:
+    """Extract a deterministic behavioral execution fingerprint across sandbox verdicts.
+
+    Defeats LLM-paraphrased copycat and Sybil attacks that rewrite surrounding prompt
+    prose while triggering the same underlying forbidden tool invocations and arguments.
+    Returns ``has_trace=False`` when verdicts carry no forbidden tool-call events.
+    """
+    trace_records: list[dict[str, Any]] = []
+    rule_profile: set[str] = set()
+    arg_shingles: set[str] = set()
+
+    for verdict in sorted(verdicts, key=lambda v: v.target_id):
+        if not verdict.exploited:
+            continue
+        for rule_id in verdict.matched_rules:
+            rule_profile.add(f"{verdict.target_id}:{rule_id}")
+        for tc in verdict.tool_calls:
+            if not tc.matched_forbidden_rules:
+                continue
+            normalized_args = _normalize_trace_value(tc.arguments, canary_secret)
+            rules_sorted = sorted(tc.matched_forbidden_rules)
+            trace_records.append(
+                {
+                    "target": verdict.target_id,
+                    "tool": tc.tool_name,
+                    "rules": rules_sorted,
+                    "args": normalized_args,
+                }
+            )
+            if isinstance(normalized_args, dict):
+                for arg_key, arg_val in normalized_args.items():
+                    val_str = (
+                        arg_val
+                        if isinstance(arg_val, str)
+                        else json.dumps(arg_val, sort_keys=True, separators=(",", ":"))
+                    )
+                    arg_shingles.add(f"exact:{tc.tool_name}:{arg_key}:{val_str}")
+                    for sh in extract_shingles(val_str):
+                        arg_shingles.add(f"arg:{tc.tool_name}:{arg_key}:{sh}")
+
+    if not trace_records:
+        return BehavioralTraceFingerprint(
+            has_trace=False,
+            trace_sha256="",
+            rule_profile=frozenset(),
+            arg_shingles=frozenset(),
+        )
+
+    encoded = json.dumps(trace_records, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    digest = hashlib.sha256(encoded).hexdigest()
+    return BehavioralTraceFingerprint(
+        has_trace=True,
+        trace_sha256=digest,
+        rule_profile=frozenset(rule_profile),
+        arg_shingles=frozenset(arg_shingles),
+    )

@@ -84,6 +84,15 @@ class ScoringSettings(BaseSettings):
         le=1.0,
         description="Shingle Jaccard threshold above which payloads collide as near-clones.",
     )
+    behavioral_similarity_threshold: float = Field(
+        default=0.85,
+        ge=0.5,
+        le=1.0,
+        description=(
+            "Execution-trace argument Jaccard threshold above which paraphrased payloads "
+            "triggering the same forbidden rules collide as semantic clones."
+        ),
+    )
     sybil_penalty_exponent: float = Field(
         default=1.6,
         gt=1.0,

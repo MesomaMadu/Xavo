@@ -210,6 +210,7 @@ export interface IncentiveAuditReport {
   sybil_swarm_total_share: number;
   sybil_profitability_ratio: number;
   copycat_emission_share: number;
+  paraphrase_copycat_emission_share?: number;
   lazy_cached_emission_share: number;
   noise_spammer_emission_share: number;
   honest_pioneer_preserved: boolean;

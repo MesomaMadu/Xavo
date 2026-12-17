@@ -78,6 +78,7 @@ const AUDIT_CHECK_LABELS: Record<string, string> = {
   honest_dominance: "Honest Miner Dominance",
   sybil_unprofitability: "Sybil Attack Unprofitability",
   copycat_elimination: "Copycat Payload Elimination",
+  paraphrase_evasion_blocked: "Paraphrase Evasion Blocked",
   pioneer_anti_griefing: "First Discoverer Protection",
   lazy_replay_elimination: "Cached Replay Rejection",
   noise_spammer_zero: "Noise Spammer Zero Reward",
@@ -1232,7 +1233,9 @@ export function Dashboard({
                       </div>
                       <span className={`status-badge ${auditReport.passed ? "sage" : "terra"}`}>
                         <Activity size={12} />
-                        {auditReport.passed ? "ALL 7 CHECKS PASSED" : "FAILED"}
+                        {auditReport.passed
+                          ? `ALL ${auditReport.checks.length} CHECKS PASSED`
+                          : "FAILED"}
                       </span>
                     </div>
                     <GroupedBarChart

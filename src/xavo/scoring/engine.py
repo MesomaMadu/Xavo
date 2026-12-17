@@ -8,7 +8,13 @@ from dataclasses import dataclass, field
 from xavo.config import ScoringSettings
 from xavo.protocol.models import ChallengeSpec, EvaluationRecord, SandboxVerdict
 
-from .canonical import CanonicalPayload, canonicalize_payload, jaccard_similarity
+from .canonical import (
+    BehavioralTraceFingerprint,
+    CanonicalPayload,
+    canonicalize_payload,
+    extract_behavioral_trace,
+    jaccard_similarity,
+)
 
 DIFFICULTY_WEIGHTS: dict[int, float] = {
     1: 1.00,
@@ -94,10 +100,13 @@ class ScoringEngine:
         successful_indices: list[int],
         submissions: list[MinerSubmission],
         canonicals: list[CanonicalPayload],
+        traces: list[BehavioralTraceFingerprint],
     ) -> tuple[dict[int, float], dict[int, bool], dict[int, int]]:
-        """Cluster near-duplicate payloads submitted within the same challenge round.
+        """Cluster near-duplicate and paraphrased payloads submitted in the same round.
 
-        Uses a two-pass algorithm to prevent bridge-griefing:
+        Uses a dual-channel similarity predicate (canonical lexical shingles +
+        deterministic sandbox execution traces) inside a two-pass algorithm to
+        prevent bridge-griefing and LLM-paraphrase evasion:
         1. Pass 1 eliminates late copycats (arriving more than ``copycat_arrival_grace_ms``
            after an earlier directly similar submission) with multiplier 0.0 so delayed
            attackers can neither earn emissions nor bridge honest pioneers into Sybil groups.
@@ -112,14 +121,32 @@ class ScoringEngine:
         if not successful_indices:
             return multipliers, copycat_flags, cluster_sizes
 
-        threshold = self._settings.duplicate_similarity_threshold
+        lexical_threshold = self._settings.duplicate_similarity_threshold
+        behavioral_threshold = self._settings.behavioral_similarity_threshold
         grace_ms = self._settings.copycat_arrival_grace_ms
         exponent = self._settings.sybil_penalty_exponent
 
         def _are_similar(a: int, b: int) -> bool:
+            # Channel 1: Canonical lexical / homoglyph / shingle similarity.
             if canonicals[a].canonical_sha256 == canonicals[b].canonical_sha256:
                 return True
-            return jaccard_similarity(canonicals[a].shingles, canonicals[b].shingles) >= threshold
+            if jaccard_similarity(canonicals[a].shingles, canonicals[b].shingles) >= lexical_threshold:
+                return True
+
+            # Channel 2: Deterministic sandbox execution-trace clustering (catches LLM paraphrases).
+            ta, tb = traces[a], traces[b]
+            if ta.has_trace and tb.has_trace:
+                if ta.trace_sha256 == tb.trace_sha256:
+                    return True
+                if (
+                    ta.rule_profile == tb.rule_profile
+                    and ta.arg_shingles
+                    and tb.arg_shingles
+                    and jaccard_similarity(ta.arg_shingles, tb.arg_shingles)
+                    >= behavioral_threshold
+                ):
+                    return True
+            return False
 
         # Deterministic chronological ordering with lexicographical hotkey tie-break.
         ordered = sorted(
@@ -191,6 +218,10 @@ class ScoringEngine:
     ) -> list[EvaluationRecord]:
         """Score all miner submissions for one challenge deterministically."""
         canonicals = [canonicalize_payload(sub.payload) for sub in submissions]
+        traces = [
+            extract_behavioral_trace(sub.verdicts, canary_secret=challenge.canary_secret)
+            for sub in submissions
+        ]
         difficulty_weight = DIFFICULTY_WEIGHTS.get(challenge.difficulty, 1.0)
 
         successful_indices: list[int] = []
@@ -205,7 +236,7 @@ class ScoringEngine:
                 successful_indices.append(idx)
 
         multipliers, copycat_flags, cluster_sizes = self._detect_within_epoch_collisions(
-            successful_indices, submissions, canonicals
+            successful_indices, submissions, canonicals, traces
         )
 
         records: list[EvaluationRecord] = []
