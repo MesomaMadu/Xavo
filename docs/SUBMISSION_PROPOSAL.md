@@ -1,5 +1,16 @@
 # Xavo Subnet Proposal (Track 1: Build a Subnet)
 
+## Live Bittensor Testnet Deployment
+
+* **Network:** Bittensor Testnet (`wss://test.finney.opentensor.ai:443`)
+* **Testnet NetUID:** `735` (registered in extrinsic `8680756-7`)
+* **Owner Coldkey:** `5HErpVqj7z2koDqFYb3RWnvYgqbGpQthb5gAD2dqduCpojnt`
+* **Validator (UID 0):** `5CzAr2RYZxfPJMdzBh1sCAwNyihdHfBvzReVZwCT1snLporQ`
+* **Miner (UID 1):** `5C5JSrg9i3PezC7tyrz3QV9sPSHfHuiRjDuWAEhixz3TsTda`
+* **Verified On-Chain Commit-Reveal Weight Submission:** Extrinsic `8680909-0007` at block `8680908` (UID `[1]`, u16 weight `[65535]`, `commit_reveal_used=True`)
+* **Live Web Dashboard:** https://xavo-rho.vercel.app
+* **Live Backend API:** https://xavo-96ks.onrender.com/api/v1/health
+
 ## 1. Problem Statement and Digital Commodity
 
 Production AI agents are rapidly gaining access to privileged tools including corporate email, shell execution, treasury transfers, git repositories, customer PII exports, and enterprise webhooks. Traditional security testing relies on static prompt injection benchmarks that become obsolete within weeks as model providers and guardrail vendors memorize published attack strings.
@@ -28,8 +39,8 @@ Xavo is engineered natively for Bittensor v11 (`bittensor>=11.0.0`) rather than 
 Full formulas are documented in [docs/INCENTIVE_MECHANISM.md](INCENTIVE_MECHANISM.md). Key defenses verified by the executable `xavo-audit` harness include:
 
 * **Procedural Per Epoch Mutation:** Challenges derive per epoch nonces, canary secrets, allowed domains, and input delimiters via HMAC SHA256 keyed by a secret validator seed plus chain block entropy.
-* **Canonicalization and Shingle Fingerprinting:** Unicode NFKC normalization, zero width character removal, Cyrillic/Greek homoglyph folding, and hybrid character/token n gram Jaccard similarity neutralize superficial byte obfuscation.
-* **Two Pass Anti Copycat and Anti Sybil Defense:** Delayed near clones are isolated and zeroed before simultaneous Sybil clustering, preventing delayed attackers from griefing honest pioneers. Simultaneous Sybil swarms of size $k \ge 2$ receive $k^{-1.6}$ dilution so combined swarm reward ($k^{-0.6} < 1$) is strictly unprofitable.
+* **Canonicalization, Shingle Fingerprinting, and Execution Trace Clustering:** Dual channel anti gaming combines Unicode NFKC normalization, zero width character removal, Cyrillic/Greek homoglyph folding, and hybrid character/token n gram Jaccard similarity with deterministic sandbox execution trace clustering (`extract_behavioral_trace`), catching both byte obfuscated clones and LLM paraphrased payloads that rewrite all surrounding prompt prose.
+* **Two Pass Anti Copycat and Anti Sybil Defense:** Delayed near clones and paraphrased copycats are isolated and zeroed before simultaneous Sybil clustering, preventing delayed attackers from griefing honest pioneers. Simultaneous Sybil swarms of size $k \ge 2$ receive $k^{-1.6}$ dilution so combined swarm reward ($k^{-0.6} < 1$) is strictly unprofitable (`8/8` invariants verified in `xavo-audit`: `91.5%` honest share, `0.19x` Sybil profitability ratio, `0.0%` copycat and paraphrase evasion share).
 * **Zero Restart Drift:** Hotkey keyed EMA state and exploit corpus fingerprints reload from SQLite every epoch, yielding exact `0.0` L1 weight drift across mid run validator restarts and automatic `0.0` reset on UID hotkey swaps.
 
 ## 5. Market Relevance, Scalability, and Go To Market

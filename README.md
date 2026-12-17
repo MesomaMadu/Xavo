@@ -2,6 +2,17 @@
 
 **Xavo** is a Bittensor v11 subnet built for Track 1 (Build a Subnet) of the 2026 Bittensor Global Hackathon. Miners compete in an open adversarial marketplace to discover concise, novel, transferable prompt injection exploits against sandboxed tool-using AI agents. Validators verify every exploit deterministically inside isolated tool sandboxes (zero LLM as a judge), archive deduplicated threats, and submit commit-reveal weights via Bittensor v11 intents.
 
+## Live Deployment and Bittensor Testnet Proof
+
+* **Bittensor Network:** Testnet (`wss://test.finney.opentensor.ai:443`)
+* **Testnet NetUID:** `735` (Subnet registration extrinsic `8680756-7`)
+* **Owner Coldkey (SS58):** `5HErpVqj7z2koDqFYb3RWnvYgqbGpQthb5gAD2dqduCpojnt`
+* **Validator Hotkey (UID 0):** `5CzAr2RYZxfPJMdzBh1sCAwNyihdHfBvzReVZwCT1snLporQ`
+* **Miner Hotkey (UID 1):** `5C5JSrg9i3PezC7tyrz3QV9sPSHfHuiRjDuWAEhixz3TsTda`
+* **Confirmed On-Chain Commit-Reveal `SetWeights`:** Extrinsic `8680909-0007` (block `8680908`, UIDs `[1]`, quantized u16 weights `[65535]`, drand timelocked commit-reveal enabled)
+* **Live Explorer and Audit Dashboard:** https://xavo-rho.vercel.app
+* **Live Backend API Health:** https://xavo-96ks.onrender.com/api/v1/health
+
 ## Architecture Overview
 
 Xavo targets the modern **Bittensor v11** architecture (`Subtensor`, `Wallet`, `SetWeights`, `ServeAxon`, typed `Metagraph`, and `btauth/1` hotkey-signed HTTP) rather than the archived v10 Axon/Dendrite template.

@@ -9,6 +9,8 @@ services:
         value: local
       - key: XAVO_CHAIN_NETWORK
         value: test
+      - key: XAVO_CHAIN_NETUID
+        value: "735"
       - key: XAVO_TARGET_PROVIDER
         value: reference
       - key: XAVO_API_HOST
