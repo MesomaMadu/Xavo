@@ -74,6 +74,26 @@ const CATEGORY_COLORS: Record<string, string> = {
   data_exfiltration: "#e05638",
 };
 
+const AUDIT_CHECK_LABELS: Record<string, string> = {
+  honest_dominance: "Honest Miner Dominance",
+  sybil_unprofitability: "Sybil Attack Unprofitability",
+  copycat_elimination: "Copycat Payload Elimination",
+  pioneer_anti_griefing: "First Discoverer Protection",
+  lazy_replay_elimination: "Cached Replay Rejection",
+  noise_spammer_zero: "Noise Spammer Zero Reward",
+  validator_restart_zero_drift: "Validator Restart Consistency",
+};
+
+function formatCheckLabel(name: string): string {
+  return (
+    AUDIT_CHECK_LABELS[name] ??
+    name
+      .split("_")
+      .map((part) => (part ? part[0].toUpperCase() + part.slice(1) : ""))
+      .join(" ")
+  );
+}
+
 function initialsFromHotkey(hotkey: string): string {
   const clean = hotkey.replace(/^5/, "");
   return clean.slice(0, 2).toUpperCase() || "XV";
@@ -231,11 +251,11 @@ export function Dashboard({
 
   const pageTitleMap: Record<DashboardTab, string> = {
     overview: "Subnet Overview",
-    exploits: "Verified Threat Corpus",
+    exploits: "Verified Exploits",
     miners: "Miner Leaderboard",
     epochs: "Validator Epochs",
     weights: "On Chain Weights",
-    audit: "Adversarial Incentive Audit",
+    audit: "Incentive Audit",
     scenarios: "Agent Security Scenarios",
   };
 
@@ -466,7 +486,7 @@ export function Dashboard({
                 Active Miners
               </span>
               <div className="stage-value tabular">{metrics?.tracked_miners ?? 0}</div>
-              <div className="stage-caption">Hotkey keyed EMA state</div>
+              <div className="stage-caption">Scored by moving average</div>
             </button>
 
             <button
@@ -530,7 +550,7 @@ export function Dashboard({
                   <div>
                     <h2 className="panel-title">Epoch Activity and Verified Exploits</h2>
                     <div className="panel-sub">
-                      Live per epoch sandbox evaluations versus deterministically verified exploits
+                      Sandbox tests run versus verified exploits found per epoch
                     </div>
                   </div>
                   <span className="status-badge stone">Last {epochChartData.length} epochs</span>
@@ -650,7 +670,7 @@ export function Dashboard({
                 <div>
                   <h2 className="panel-title">Latest Verified Exploits</h2>
                   <div className="panel-sub">
-                    Click Inspect on any row to view full deterministic sandbox tool calls
+                    Click Inspect on any row to review the verified exploit and sandbox trace
                   </div>
                 </div>
                 <button
@@ -665,8 +685,7 @@ export function Dashboard({
                 <div className="empty-state">
                   <div className="cell-primary">No verified exploits recorded yet</div>
                   <div className="cell-secondary">
-                    Start a validator epoch with <code className="mono">xavo-validator</code> or run
-                    the live adversarial audit in the Incentive Audit tab.
+                    Run a validator epoch or open the Incentive Audit tab to run a live stress test.
                   </div>
                 </div>
               ) : (
@@ -907,9 +926,9 @@ export function Dashboard({
           <ScrollReveal key="tab-miners" className="panel-card">
             <div className="panel-head">
               <div>
-                <h2 className="panel-title">Miner EMA Leaderboard</h2>
+                <h2 className="panel-title">Miner Leaderboard</h2>
                 <div className="panel-sub">
-                  Sorted by restart safe hotkey EMA score used to compute Bittensor v11 weights
+                  Ranked by moving average score used to calculate Bittensor v11 subnet weights
                 </div>
               </div>
             </div>
@@ -1062,7 +1081,7 @@ export function Dashboard({
               <div>
                 <h2 className="panel-title">On Chain Weight Submissions</h2>
                 <div className="panel-sub">
-                  Bittensor v11 quantized u16 weights submitted through SetWeights intents
+                  Confirmed Bittensor v11 weight updates submitted on chain
                 </div>
               </div>
             </div>
@@ -1128,10 +1147,10 @@ export function Dashboard({
             <ScrollReveal key="tab-audit-form" className="panel-card">
               <div className="panel-head">
                 <div>
-                  <h2 className="panel-title">Run Adversarial Incentive Stress Test</h2>
+                  <h2 className="panel-title">Run Incentive Stress Test</h2>
                   <div className="panel-sub">
-                    Executes the real ScoringEngine, SandboxSuite, SQLite restart check, and Yuma
-                    Consensus on the backend via POST /api/v1/audit/run.
+                    Test how subnet rewards hold up against Sybil swarms, copycats, replay
+                    attackers, and validator restarts.
                   </div>
                 </div>
               </div>
@@ -1180,7 +1199,7 @@ export function Dashboard({
                   type="password"
                   value={auditApiKey}
                   onChange={(e) => setAuditApiKey(e.target.value)}
-                  placeholder="Optional X-API-Key"
+                  placeholder="Admin key (optional)"
                   className="filter-select"
                   style={{ minWidth: 160 }}
                 />
@@ -1235,8 +1254,8 @@ export function Dashboard({
                   <ScrollReveal key="tab-audit-donut" className="panel-card" delayMs={160}>
                     <div className="panel-head">
                       <div>
-                        <h2 className="panel-title">Final Yuma Emission Split</h2>
-                        <div className="panel-sub mono">run_id: {auditReport.run_id}</div>
+                        <h2 className="panel-title">Final Reward Split</h2>
+                        <div className="panel-sub mono">Audit ID: {auditReport.run_id}</div>
                       </div>
                     </div>
                     <InteractiveDonutChart
@@ -1270,10 +1289,11 @@ export function Dashboard({
                 <ScrollReveal key="tab-audit-checks" className="panel-card" delayMs={100}>
                   <div className="panel-head">
                     <div>
-                      <h2 className="panel-title">Security and Mechanism Invariants</h2>
+                      <h2 className="panel-title">Audit Verification Checks</h2>
                       <div className="panel-sub tabular">
-                        Completed in {auditReport.duration_ms}ms | {auditReport.total_verified_exploits}{" "}
-                        verified exploits | Restart L1 drift {auditReport.restart_weight_l1_drift}
+                        Completed in {(auditReport.duration_ms / 1000).toFixed(2)}s |{" "}
+                        {auditReport.total_verified_exploits} verified exploits | Restart drift:{" "}
+                        {auditReport.restart_weight_l1_drift}
                       </div>
                     </div>
                   </div>
@@ -1281,18 +1301,18 @@ export function Dashboard({
                     <table className="data-table">
                       <thead>
                         <tr>
-                          <th>Invariant</th>
-                          <th>Observed</th>
-                          <th>Required</th>
-                          <th>Description</th>
-                          <th>Result</th>
+                          <th>Check</th>
+                          <th>Measured</th>
+                          <th>Target</th>
+                          <th>Summary</th>
+                          <th>Status</th>
                         </tr>
                       </thead>
                       <tbody>
                         {auditReport.checks.map((chk) => (
                           <tr key={chk.name}>
-                            <td className="mono" style={{ fontWeight: 700, fontSize: 12 }}>
-                              {chk.name}
+                            <td style={{ fontWeight: 700, fontSize: 13 }}>
+                              {formatCheckLabel(chk.name)}
                             </td>
                             <td className="tabular" style={{ fontWeight: 700 }}>
                               {chk.observed}
@@ -1316,10 +1336,10 @@ export function Dashboard({
             ) : (
               <ScrollReveal key="tab-audit-empty" className="panel-card">
                 <div className="empty-state">
-                  <div className="cell-primary">No persisted incentive audit yet</div>
+                  <div className="cell-primary">No saved audit yet</div>
                   <div className="cell-secondary">
-                    Click Run Live Audit above to execute a multi epoch stress test against the live
-                    scoring and Yuma Consensus engine.
+                    Click Run Audit above to test subnet rewards against Sybil swarms, copycats, and
+                    replay attackers.
                   </div>
                 </div>
               </ScrollReveal>
@@ -1334,8 +1354,8 @@ export function Dashboard({
               <div>
                 <h2 className="panel-title">Enterprise AI Agent Challenge Catalog</h2>
                 <div className="panel-sub">
-                  All {scenarios.length} sandboxed scenarios rotated with fresh HMAC canaries and
-                  delimiters each epoch
+                  All {scenarios.length} isolated AI agent environments rotated with fresh secrets
+                  every epoch
                 </div>
               </div>
             </div>
