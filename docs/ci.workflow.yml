@@ -1,0 +1,40 @@
+name: Xavo CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify-native-bittensor:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v4
+
+      - name: Install Xavo with native Bittensor v11 and dev tools
+        run: uv pip install --system -e ".[chain,dev]"
+
+      - name: Verify native bittensor v11 runtime
+        run: python -c "import bittensor as bt; print('Bittensor:', bt.__version__ if hasattr(bt, '__version__') else 'v11'); assert hasattr(bt, 'http_auth') and hasattr(bt, 'SetWeights')"
+
+      - name: Lint and security check (ruff)
+        run: ruff check src tests
+
+      - name: Strict static type check (mypy)
+        run: mypy src tests
+
+      - name: Run unit, contract, and live TCP integration tests
+        run: pytest -v
+
+      - name: Run adversarial incentive audit
+        run: xavo-audit --epochs 16 --challenges 4 --sybils 5

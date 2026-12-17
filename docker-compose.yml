@@ -1,0 +1,43 @@
+services:
+  xavo-api:
+    build: .
+    command: ["xavo-api"]
+    env_file:
+      - .env.example
+    environment:
+      XAVO_API_HOST: "0.0.0.0"
+      XAVO_API_PORT: "8000"
+      XAVO_DB_PATH: "/app/data/xavo.db"
+    ports:
+      - "8000:8000"
+    volumes:
+      - xavo_data:/app/data
+
+  xavo-miner:
+    build: .
+    command: ["xavo-miner"]
+    env_file:
+      - .env.example
+    environment:
+      XAVO_MINER_HOST: "0.0.0.0"
+      XAVO_MINER_PORT: "8091"
+      XAVO_DB_PATH: "/app/data/xavo.db"
+    ports:
+      - "8091:8091"
+    volumes:
+      - xavo_data:/app/data
+
+  xavo-validator:
+    build: .
+    command: ["xavo-validator"]
+    env_file:
+      - .env.example
+    environment:
+      XAVO_DB_PATH: "/app/data/xavo.db"
+    volumes:
+      - xavo_data:/app/data
+    depends_on:
+      - xavo-miner
+
+volumes:
+  xavo_data:

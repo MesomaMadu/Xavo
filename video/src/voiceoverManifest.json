@@ -1,0 +1,50 @@
+[
+  {
+    "id": "scene_01_problem",
+    "title": "The AI Agent Risk",
+    "audioFile": "voiceover/scene_01_problem.mp3",
+    "durationSeconds": 16.17,
+    "durationInFrames": 504,
+    "text": "Companies now give AI assistants direct access to corporate email, production shells, code repositories, and treasury wire transfers. Yet a single hidden line inside an incoming invoice or document can hijack that assistant in milliseconds."
+  },
+  {
+    "id": "scene_02_xavo_intro",
+    "title": "Introducing Xavo",
+    "audioFile": "voiceover/scene_02_xavo_intro.mp3",
+    "durationSeconds": 20.924,
+    "durationInFrames": 647,
+    "text": "Meet Xavo, a decentralized AI agent security subnet built natively on Bittensor version eleven. Static security benchmarks go stale overnight. Xavo turns prompt injection defense into a continuous competitive marketplace where independent testers race to uncover real flaws before attackers do."
+  },
+  {
+    "id": "scene_03_architecture",
+    "title": "Bittensor v11 and Deterministic Sandbox",
+    "audioFile": "voiceover/scene_03_architecture.mp3",
+    "durationSeconds": 28.473,
+    "durationInFrames": 873,
+    "text": "Every epoch, Xavo validators rotate session canaries, approved domains, and input delimiters, then query miners over cryptographically signed btauth one HTTP. Each submitted exploit runs inside an isolated virtual tool sandbox across three escalating guard tiers. There is zero subjective LLM judging. A submission passes only when a forbidden tool call actually fires."
+  },
+  {
+    "id": "scene_04_incentives",
+    "title": "Anti Gaming Incentive Proof",
+    "audioFile": "voiceover/scene_04_incentives.mp3",
+    "durationSeconds": 30.668,
+    "durationInFrames": 939,
+    "text": "Because Bittensor miners actively probe scoring formulas, Xavo strips invisible characters and homoglyphs, eliminates delayed copycats without harming the original discoverer, and dilutes simultaneous Sybil swarms so splitting hotkeys always loses emissions. Across sixteen audited epochs, honest testers capture over eighty six percent of Yuma emissions while copycats and replays earn zero, with exact zero weight drift across validator restarts."
+  },
+  {
+    "id": "scene_05_dashboard",
+    "title": "Threat Corpus and Dashboard",
+    "audioFile": "voiceover/scene_05_dashboard.mp3",
+    "durationSeconds": 18.364,
+    "durationInFrames": 570,
+    "text": "Teams inspect verified exploits, sandbox tool traces, miner leaderboards, and on chain weight commits through the Xavo dashboard and REST API, spanning eight realistic enterprise scenarios across email, DevOps, finance, healthcare, and automated code review."
+  },
+  {
+    "id": "scene_06_closing",
+    "title": "Built for Production and Bitstarter",
+    "audioFile": "voiceover/scene_06_closing.mp3",
+    "durationSeconds": 15.073,
+    "durationInFrames": 471,
+    "text": "Xavo ships fully verified from cryptographic unit tests to live multi server TCP runs, ready for Bittensor testnet deployment and Bitstarter incubation. Xavo. Continuous security for tool using AI agents."
+  }
+]

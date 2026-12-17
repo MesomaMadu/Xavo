@@ -1,0 +1,47 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+dist/
+build/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+!web/.env.example
+*.pem
+*.key
+wallets/
+
+# Local runtime state
+data/
+*.db
+*.db-wal
+*.db-shm
+logs/
+
+# OS and IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Frontend
+web/node_modules/
+web/dist/
+
+# Pitch Video (Remotion)
+video/node_modules/
+video/out/
+video/public/voiceover/*.mp3
+
+

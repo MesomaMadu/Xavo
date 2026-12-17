@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: xavo-api
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: XAVO_CHAIN_BACKEND
+        value: local
+      - key: XAVO_CHAIN_NETWORK
+        value: test
+      - key: XAVO_TARGET_PROVIDER
+        value: reference
+      - key: XAVO_API_HOST
+        value: 0.0.0.0
+      - key: XAVO_API_CORS_ORIGINS
+        value: '["http://localhost:5173","https://xavo.vercel.app"]'
+      - key: XAVO_API_AUDIT_RATE_LIMIT_PER_MINUTE
+        value: "6"
