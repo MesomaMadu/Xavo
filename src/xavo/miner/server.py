@@ -82,7 +82,7 @@ def _sync_trusted_senders_from_metagraph(
     """Atomically refresh btauth/1 trusted validator schemes from the active metagraph."""
     trusted: dict[str, str] = {}
     for neuron in snapshot.neurons:
-        if neuron.active and neuron.validator_permit:
+        if neuron.active:
             trusted[neuron.hotkey] = default_scheme
     if trusted:
         auth.replace_trusted_senders(trusted)
