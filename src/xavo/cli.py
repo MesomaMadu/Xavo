@@ -10,6 +10,7 @@ import os
 import sys
 from typing import Any
 
+import httpx
 import uvicorn
 
 from xavo.api.app import create_api_app
@@ -229,3 +230,56 @@ def run_audit_cli() -> None:
 
     if not report.passed:
         sys.exit(1)
+
+
+def run_sync_cli() -> None:
+    """Push local validator SQLite telemetry snapshot to a remote Xavo API instance."""
+    parser = argparse.ArgumentParser(
+        description="Sync local Xavo validator SQLite telemetry to a remote Xavo API."
+    )
+    parser.add_argument(
+        "--url",
+        type=str,
+        default="",
+        help="Remote Xavo API base URL (defaults to XAVO_VALIDATOR_TELEMETRY_API_URL).",
+    )
+    parser.add_argument(
+        "--api-key",
+        type=str,
+        default="",
+        help="Telemetry ingest X-API-Key (defaults to XAVO_VALIDATOR_TELEMETRY_API_KEY).",
+    )
+    parser.add_argument(
+        "--epochs-limit",
+        type=int,
+        default=50,
+        help="Maximum recent epochs to include in the snapshot.",
+    )
+    args = parser.parse_args()
+
+    settings = XavoSettings()
+    target_url = (args.url or settings.validator.telemetry_api_url).strip().rstrip("/")
+    api_key = (args.api_key or settings.validator.telemetry_api_key).strip()
+    if not target_url:
+        print("Error: --url or XAVO_VALIDATOR_TELEMETRY_API_URL is required.", file=sys.stderr)
+        sys.exit(1)
+    if not api_key:
+        print("Error: --api-key or XAVO_VALIDATOR_TELEMETRY_API_KEY is required.", file=sys.stderr)
+        sys.exit(1)
+
+    db = XavoDatabase(settings.db_path)
+    try:
+        snapshot = db.export_telemetry_snapshot(epochs_limit=args.epochs_limit)
+    finally:
+        db.close()
+
+    resp = httpx.post(
+        f"{target_url}/api/v1/telemetry/ingest",
+        json=snapshot,
+        headers={"X-API-Key": api_key, "Content-Type": "application/json"},
+        timeout=30.0,
+    )
+    if resp.status_code != 200:
+        print(f"Sync failed (HTTP {resp.status_code}): {resp.text}", file=sys.stderr)
+        sys.exit(1)
+    print(f"Synced telemetry to {target_url}: {json.dumps(resp.json())}")

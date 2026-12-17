@@ -32,6 +32,17 @@ class AuditRunRequest(BaseModel):
     sybil_count: int = Field(default=5, ge=2, le=12)
 
 
+class TelemetryIngestRequest(BaseModel):
+    """Validated validator telemetry snapshot pushed to the remote explorer API."""
+
+    epochs: list[dict[str, Any]] = Field(default_factory=list, max_length=200)
+    challenges: list[dict[str, Any]] = Field(default_factory=list, max_length=2000)
+    evaluations: list[dict[str, Any]] = Field(default_factory=list, max_length=10000)
+    exploit_corpus: list[dict[str, Any]] = Field(default_factory=list, max_length=1000)
+    miner_state: list[dict[str, Any]] = Field(default_factory=list, max_length=1000)
+    weight_submissions: list[dict[str, Any]] = Field(default_factory=list, max_length=500)
+
+
 def create_api_app(
     *,
     settings: XavoSettings | None = None,
@@ -233,6 +244,26 @@ def create_api_app(
             report=report.model_dump(mode="json"),
         )
         return report
+
+    @app.post("/api/v1/telemetry/ingest")
+    async def ingest_telemetry(
+        body: TelemetryIngestRequest,
+        x_api_key: str | None = Header(default=None, alias="X-API-Key"),
+    ) -> dict[str, Any]:
+        configured_key = cfg.api.telemetry_ingest_key or cfg.api.admin_api_key
+        if not configured_key:
+            raise HTTPException(
+                status_code=503,
+                detail="Telemetry ingest key is not configured on this API instance",
+            )
+        if x_api_key is None or not hmac.compare_digest(x_api_key, configured_key):
+            raise HTTPException(status_code=401, detail="Invalid or missing X-API-Key")
+
+        try:
+            counts = database.import_telemetry_snapshot(body.model_dump())
+        except (KeyError, TypeError, ValueError) as exc:
+            raise HTTPException(status_code=400, detail=f"Invalid telemetry payload: {exc}") from None
+        return {"status": "ok", "imported": counts}
 
     web_dist = Path(__file__).resolve().parents[3] / "web" / "dist"
     if (web_dist / "index.html").is_file():

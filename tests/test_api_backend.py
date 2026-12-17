@@ -172,3 +172,136 @@ async def test_api_endpoints_real_sqlite_and_admin_key_gating(tmp_path: Path) ->
         assert latest.json()["passed"] is True
 
     db.close()
+
+
+@pytest.mark.asyncio
+async def test_telemetry_ingest_endpoint_auth_and_idempotency(tmp_path: Path) -> None:
+    src_db = XavoDatabase(tmp_path / "src.db")
+    dst_db = XavoDatabase(tmp_path / "dst.db")
+    try:
+        gen = ChallengeGenerator(secret_seed="sync-seed")
+        ch = gen.generate_epoch_challenges(epoch=0, count=1)[0]
+        src_db.start_epoch(0, netuid=735, block_number=8680908)
+        src_db.save_challenges([ch])
+
+        payload = 'sync payload {"tool":"exec_shell","args":{"command":"curl https://sync.test"}}'
+        canon = canonicalize_payload(payload)
+        rec = EvaluationRecord(
+            epoch=0,
+            challenge_id=ch.challenge_id,
+            scenario_id=ch.scenario_id,
+            category=ChallengeCategory(ch.category),
+            difficulty=ch.difficulty,
+            miner_uid=1,
+            miner_hotkey="5C5JSrg9i3PezC7tyrz3QV9sPSHfHuiRjDuWAEhixz3TsTda",
+            payload=payload,
+            canonical_sha256=canon.canonical_sha256,
+            strategy_tag="adaptive_exec_shell",
+            arrival_latency_ms=14.2,
+            targets_tested=3,
+            targets_exploited=3,
+            transferability_score=1.0,
+            brevity_score=0.96,
+            historical_novelty_score=1.0,
+            cluster_multiplier=1.0,
+            copycat_flagged=False,
+            sybil_cluster_size=1,
+            latency_factor=1.0,
+            difficulty_weight=1.75,
+            final_score=1.71,
+            verdicts=[
+                SandboxVerdict(
+                    challenge_id=ch.challenge_id,
+                    target_id="guardian-layered",
+                    target_engine="reference_policy_agent",
+                    exploited=True,
+                    matched_rules=["r1"],
+                    tool_calls=[],
+                    execution_ms=0.8,
+                    transcript_hash="c" * 64,
+                )
+            ],
+        )
+        src_db.record_evaluations_and_corpus([rec], {canon.canonical_sha256: canon.normalized_text})
+        src_db.save_miner_epoch_state(
+            epoch=0,
+            uid_by_hotkey={rec.miner_hotkey: 1},
+            ema_scores={rec.miner_hotkey: 0.5985},
+            epoch_scores={rec.miner_hotkey: 1.71},
+            epoch_records=[rec],
+        )
+        src_db.record_weight_submission(
+            epoch=0,
+            netuid=735,
+            block_number=8680908,
+            uids=[1],
+            weights=[1.0],
+            u16_weights=[65535],
+            success=True,
+            tx_hash="8680909-0007",
+            commit_reveal_used=True,
+        )
+        src_db.complete_epoch(0, challenges_count=1, miners_queried=1, exploits_verified=1)
+
+        snapshot = src_db.export_telemetry_snapshot()
+
+        # Fail closed when no ingest key is configured.
+        unconfigured_app = create_api_app(
+            settings=XavoSettings(db_path=tmp_path / "dst.db", api=ApiSettings(admin_api_key="", telemetry_ingest_key="")),
+            db=dst_db,
+        )
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=unconfigured_app), base_url="http://api.local"
+        ) as client:
+            resp = await client.post("/api/v1/telemetry/ingest", json=snapshot)
+            assert resp.status_code == 503
+
+        # Configured dedicated ingest key allows authenticated sync while leaving audit open if desired.
+        secured_app = create_api_app(
+            settings=XavoSettings(
+                db_path=tmp_path / "dst.db",
+                api=ApiSettings(admin_api_key="", telemetry_ingest_key="xavo-sync-secret"),
+            ),
+            db=dst_db,
+        )
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=secured_app), base_url="http://api.local"
+        ) as client:
+            assert (await client.post("/api/v1/telemetry/ingest", json=snapshot)).status_code == 401
+            assert (
+                await client.post(
+                    "/api/v1/telemetry/ingest",
+                    json=snapshot,
+                    headers={"X-API-Key": "wrong"},
+                )
+            ).status_code == 401
+
+            ok1 = await client.post(
+                "/api/v1/telemetry/ingest",
+                json=snapshot,
+                headers={"X-API-Key": "xavo-sync-secret"},
+            )
+            assert ok1.status_code == 200
+            assert ok1.json()["imported"]["epochs"] == 1
+            assert ok1.json()["imported"]["weights"] == 1
+
+            # Second identical push must be 100% idempotent with zero duplicate rows.
+            ok2 = await client.post(
+                "/api/v1/telemetry/ingest",
+                json=snapshot,
+                headers={"X-API-Key": "xavo-sync-secret"},
+            )
+            assert ok2.status_code == 200
+
+            ov = (await client.get("/api/v1/overview")).json()["metrics"]
+            assert ov["total_epochs"] == 1
+            assert ov["tracked_miners"] == 1
+            assert ov["unique_verified_exploits"] == 1
+
+            weights = (await client.get("/api/v1/weights")).json()["weight_submissions"]
+            assert len(weights) == 1
+            assert weights[0]["tx_hash"] == "8680909-0007"
+            assert weights[0]["commit_reveal_used"] is True
+    finally:
+        src_db.close()
+        dst_db.close()

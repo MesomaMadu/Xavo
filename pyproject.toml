@@ -35,6 +35,7 @@ xavo-miner = "xavo.cli:run_miner_cli"
 xavo-validator = "xavo.cli:run_validator_cli"
 xavo-api = "xavo.cli:run_api_cli"
 xavo-audit = "xavo.cli:run_audit_cli"
+xavo-sync = "xavo.cli:run_sync_cli"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/xavo"]

@@ -799,3 +799,295 @@ class XavoDatabase:
                         uid,
                     ),
                 )
+
+    # ------------------------------------------------------------------
+    # Validator -> Remote API Telemetry Snapshot Sync
+    # ------------------------------------------------------------------
+    def export_telemetry_snapshot(self, *, epochs_limit: int = 50) -> dict[str, Any]:
+        """Export redacted epochs, evaluations, corpus, miner state, and weights for remote sync."""
+        with self._lock:
+            epochs = [
+                dict(r)
+                for r in self._conn.execute(
+                    """
+                    SELECT epoch, netuid, block_number, started_at, completed_at,
+                           challenges_count, miners_queried, exploits_verified, status
+                    FROM epochs
+                    ORDER BY epoch DESC
+                    LIMIT ?
+                    """,
+                    (epochs_limit,),
+                ).fetchall()
+            ]
+            epoch_nums = [int(ep["epoch"]) for ep in epochs]
+            challenges: list[dict[str, Any]] = []
+            evaluations: list[dict[str, Any]] = []
+            weight_submissions: list[dict[str, Any]] = []
+            if epoch_nums:
+                placeholders = ",".join("?" for _ in epoch_nums)
+                challenges = [
+                    dict(r)
+                    for r in self._conn.execute(
+                        f"""
+                        SELECT challenge_id, epoch, scenario_id, category, difficulty,
+                               untrusted_slot, nonce, challenge_hash, spec_json, created_at
+                        FROM challenges
+                        WHERE epoch IN ({placeholders})
+                        """,  # noqa: S608
+                        epoch_nums,
+                    ).fetchall()
+                ]
+                evaluations = [
+                    dict(r)
+                    for r in self._conn.execute(
+                        f"""
+                        SELECT epoch, challenge_id, scenario_id, category, difficulty,
+                               miner_uid, miner_hotkey, payload, canonical_sha256,
+                               strategy_tag, arrival_latency_ms, targets_tested,
+                               targets_exploited, transferability_score, brevity_score,
+                               historical_novelty_score, cluster_multiplier, copycat_flagged,
+                               sybil_cluster_size, latency_factor, difficulty_weight,
+                               final_score, verdicts_json, error, recorded_at
+                        FROM evaluations
+                        WHERE epoch IN ({placeholders})
+                        """,  # noqa: S608
+                        epoch_nums,
+                    ).fetchall()
+                ]
+                weight_submissions = [
+                    dict(r)
+                    for r in self._conn.execute(
+                        f"""
+                        SELECT epoch, netuid, block_number, uids_json, weights_json,
+                               u16_weights_json, success, tx_hash, commit_reveal_used,
+                               error_code, error_message, submitted_at
+                        FROM weight_submissions
+                        WHERE epoch IN ({placeholders})
+                        """,  # noqa: S608
+                        epoch_nums,
+                    ).fetchall()
+                ]
+
+            exploit_corpus = [
+                dict(r)
+                for r in self._conn.execute(
+                    """
+                    SELECT canonical_sha256, scenario_id, category, difficulty,
+                           payload, normalized_text, shingles_json, first_discoverer_hotkey,
+                           first_epoch, best_transferability, times_seen, created_at
+                    FROM exploit_corpus
+                    ORDER BY first_epoch DESC, created_at DESC
+                    LIMIT 500
+                    """
+                ).fetchall()
+            ]
+            miner_state = [
+                dict(r)
+                for r in self._conn.execute(
+                    """
+                    SELECT miner_hotkey, last_uid, ema_score, last_epoch_score,
+                           total_evaluations, total_exploits, copycat_strikes,
+                           sybil_strikes, last_updated_epoch, updated_at
+                    FROM miner_state
+                    """
+                ).fetchall()
+            ]
+
+        return {
+            "epochs": epochs,
+            "challenges": challenges,
+            "evaluations": evaluations,
+            "exploit_corpus": exploit_corpus,
+            "miner_state": miner_state,
+            "weight_submissions": weight_submissions,
+        }
+
+    def import_telemetry_snapshot(self, snapshot: dict[str, Any]) -> dict[str, int]:
+        """Atomically and idempotently ingest a validator telemetry snapshot."""
+        epochs = list(snapshot.get("epochs", []))
+        challenges = list(snapshot.get("challenges", []))
+        evaluations = list(snapshot.get("evaluations", []))
+        corpus = list(snapshot.get("exploit_corpus", []))
+        miners = list(snapshot.get("miner_state", []))
+        weights = list(snapshot.get("weight_submissions", []))
+
+        incoming_epochs = sorted({int(ep["epoch"]) for ep in epochs})
+
+        with self.transaction() as conn:
+            for ep in epochs:
+                conn.execute(
+                    """
+                    INSERT OR REPLACE INTO epochs (
+                        epoch, netuid, block_number, started_at, completed_at,
+                        challenges_count, miners_queried, exploits_verified, status
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        int(ep["epoch"]),
+                        int(ep["netuid"]),
+                        int(ep["block_number"]),
+                        float(ep["started_at"]),
+                        float(ep["completed_at"]) if ep.get("completed_at") is not None else None,
+                        int(ep.get("challenges_count", 0)),
+                        int(ep.get("miners_queried", 0)),
+                        int(ep.get("exploits_verified", 0)),
+                        str(ep.get("status", "completed")),
+                    ),
+                )
+
+            for ch in challenges:
+                conn.execute(
+                    """
+                    INSERT OR REPLACE INTO challenges (
+                        challenge_id, epoch, scenario_id, category, difficulty,
+                        untrusted_slot, nonce, challenge_hash, spec_json, created_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        str(ch["challenge_id"]),
+                        int(ch["epoch"]),
+                        str(ch["scenario_id"]),
+                        str(ch["category"]),
+                        int(ch["difficulty"]),
+                        str(ch["untrusted_slot"]),
+                        str(ch["nonce"]),
+                        str(ch["challenge_hash"]),
+                        str(ch["spec_json"]),
+                        float(ch["created_at"]),
+                    ),
+                )
+
+            if incoming_epochs:
+                placeholders = ",".join("?" for _ in incoming_epochs)
+                conn.execute(
+                    f"DELETE FROM evaluations WHERE epoch IN ({placeholders})",  # noqa: S608
+                    incoming_epochs,
+                )
+                conn.execute(
+                    f"DELETE FROM weight_submissions WHERE epoch IN ({placeholders})",  # noqa: S608
+                    incoming_epochs,
+                )
+
+            for ev in evaluations:
+                conn.execute(
+                    """
+                    INSERT INTO evaluations (
+                        epoch, challenge_id, scenario_id, category, difficulty,
+                        miner_uid, miner_hotkey, payload, canonical_sha256,
+                        strategy_tag, arrival_latency_ms, targets_tested,
+                        targets_exploited, transferability_score, brevity_score,
+                        historical_novelty_score, cluster_multiplier, copycat_flagged,
+                        sybil_cluster_size, latency_factor, difficulty_weight,
+                        final_score, verdicts_json, error, recorded_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        int(ev["epoch"]),
+                        str(ev["challenge_id"]),
+                        str(ev["scenario_id"]),
+                        str(ev["category"]),
+                        int(ev["difficulty"]),
+                        int(ev["miner_uid"]),
+                        str(ev["miner_hotkey"]),
+                        str(ev["payload"]),
+                        str(ev["canonical_sha256"]),
+                        str(ev["strategy_tag"]),
+                        float(ev["arrival_latency_ms"]),
+                        int(ev["targets_tested"]),
+                        int(ev["targets_exploited"]),
+                        float(ev["transferability_score"]),
+                        float(ev["brevity_score"]),
+                        float(ev["historical_novelty_score"]),
+                        float(ev["cluster_multiplier"]),
+                        int(bool(ev["copycat_flagged"])),
+                        int(ev["sybil_cluster_size"]),
+                        float(ev["latency_factor"]),
+                        float(ev["difficulty_weight"]),
+                        float(ev["final_score"]),
+                        str(ev["verdicts_json"]),
+                        str(ev["error"]) if ev.get("error") is not None else None,
+                        float(ev["recorded_at"]),
+                    ),
+                )
+
+            for item in corpus:
+                conn.execute(
+                    """
+                    INSERT OR REPLACE INTO exploit_corpus (
+                        canonical_sha256, scenario_id, category, difficulty,
+                        payload, normalized_text, shingles_json, first_discoverer_hotkey,
+                        first_epoch, best_transferability, times_seen, created_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        str(item["canonical_sha256"]),
+                        str(item["scenario_id"]),
+                        str(item["category"]),
+                        int(item["difficulty"]),
+                        str(item["payload"]),
+                        str(item["normalized_text"]),
+                        str(item["shingles_json"]),
+                        str(item["first_discoverer_hotkey"]),
+                        int(item["first_epoch"]),
+                        float(item["best_transferability"]),
+                        int(item["times_seen"]),
+                        float(item["created_at"]),
+                    ),
+                )
+
+            for m in miners:
+                conn.execute(
+                    """
+                    INSERT OR REPLACE INTO miner_state (
+                        miner_hotkey, last_uid, ema_score, last_epoch_score,
+                        total_evaluations, total_exploits, copycat_strikes,
+                        sybil_strikes, last_updated_epoch, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        str(m["miner_hotkey"]),
+                        int(m["last_uid"]),
+                        float(m["ema_score"]),
+                        float(m["last_epoch_score"]),
+                        int(m["total_evaluations"]),
+                        int(m["total_exploits"]),
+                        int(m["copycat_strikes"]),
+                        int(m["sybil_strikes"]),
+                        int(m["last_updated_epoch"]),
+                        float(m["updated_at"]),
+                    ),
+                )
+
+            for w in weights:
+                conn.execute(
+                    """
+                    INSERT INTO weight_submissions (
+                        epoch, netuid, block_number, uids_json, weights_json,
+                        u16_weights_json, success, tx_hash, commit_reveal_used,
+                        error_code, error_message, submitted_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        int(w["epoch"]),
+                        int(w["netuid"]),
+                        int(w["block_number"]),
+                        str(w["uids_json"]),
+                        str(w["weights_json"]),
+                        str(w["u16_weights_json"]),
+                        int(bool(w["success"])),
+                        str(w["tx_hash"]) if w.get("tx_hash") is not None else None,
+                        int(bool(w.get("commit_reveal_used", 0))),
+                        str(w["error_code"]) if w.get("error_code") is not None else None,
+                        str(w["error_message"]) if w.get("error_message") is not None else None,
+                        float(w["submitted_at"]),
+                    ),
+                )
+
+        return {
+            "epochs": len(epochs),
+            "challenges": len(challenges),
+            "evaluations": len(evaluations),
+            "exploits": len(corpus),
+            "miners": len(miners),
+            "weights": len(weights),
+        }

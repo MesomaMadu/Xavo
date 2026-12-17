@@ -209,6 +209,14 @@ class ValidatorSettings(BaseSettings):
             "behind NAT while preserving on-chain metagraph UID, hotkey, and port."
         ),
     )
+    telemetry_api_url: str = Field(
+        default="",
+        description="Optional remote Xavo API base URL to push completed epoch telemetry.",
+    )
+    telemetry_api_key: str = Field(
+        default="",
+        description="X-API-Key secret used when pushing telemetry to telemetry_api_url.",
+    )
 
 
 class ApiSettings(BaseSettings):
@@ -235,6 +243,10 @@ class ApiSettings(BaseSettings):
     admin_api_key: str = Field(
         default="",
         description="Optional bearer/header key required for POST /api/v1/audit/run.",
+    )
+    telemetry_ingest_key: str = Field(
+        default="",
+        description="Required X-API-Key secret for POST /api/v1/telemetry/ingest (falls back to admin_api_key).",
     )
     audit_rate_limit_per_minute: int = Field(default=6, ge=1, le=120)
 

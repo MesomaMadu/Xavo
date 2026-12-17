@@ -314,6 +314,8 @@ class ValidatorRunner:
             status="completed",
         )
 
+        await self._push_telemetry_if_configured()
+
         return EpochSummary(
             epoch=next_epoch,
             block_number=block_number,
@@ -325,6 +327,27 @@ class ValidatorRunner:
             weight_outcome=weight_outcome,
             evaluations=all_records,
         )
+
+    async def _push_telemetry_if_configured(self) -> None:
+        """Optionally push completed epoch telemetry to a remote Xavo API dashboard."""
+        api_url = self._settings.validator.telemetry_api_url.strip().rstrip("/")
+        api_key = self._settings.validator.telemetry_api_key.strip()
+        if not api_url or not api_key:
+            return
+        snapshot = self._db.export_telemetry_snapshot(epochs_limit=50)
+        try:
+            async with httpx.AsyncClient(timeout=20.0) as client:
+                resp = await client.post(
+                    f"{api_url}/api/v1/telemetry/ingest",
+                    json=snapshot,
+                    headers={"X-API-Key": api_key, "Content-Type": "application/json"},
+                )
+                if resp.status_code == 200:
+                    logger.info("Synced telemetry snapshot to %s (%s)", api_url, resp.json().get("imported"))
+                else:
+                    logger.warning("Telemetry sync returned HTTP %d: %s", resp.status_code, resp.text[:200])
+        except Exception as exc:
+            logger.warning("Telemetry sync failed: %s", exc)
 
     async def run_forever(self, *, max_epochs: int | None = None) -> list[EpochSummary]:
         """Run continuous validator epochs (or a fixed count if ``max_epochs`` is set)."""
