@@ -213,6 +213,7 @@ class ApiSettings(BaseSettings):
             "http://localhost:5173",
             "http://127.0.0.1:5173",
             "https://xavo.vercel.app",
+            "https://xavo-rho.vercel.app",
         ]
     )
     admin_api_key: str = Field(

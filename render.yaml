@@ -14,6 +14,6 @@ services:
       - key: XAVO_API_HOST
         value: 0.0.0.0
       - key: XAVO_API_CORS_ORIGINS
-        value: '["http://localhost:5173","https://xavo.vercel.app"]'
+        value: '["http://localhost:5173","https://xavo.vercel.app","https://xavo-rho.vercel.app"]'
       - key: XAVO_API_AUDIT_RATE_LIMIT_PER_MINUTE
         value: "6"
